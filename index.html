@@ -51,23 +51,29 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribu
 const layer=L.layerGroup().addTo(map);
 function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
 function directions(s){const a=el("a","Directions","btn");a.href=`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}`;a.target="_blank";a.rel="noopener";return a}
+function link(text,url){const a=el("a",text,"btn");a.href=url;a.target="_blank";a.rel="noopener";return a}
 function button(text,fn){const b=el("button",text);b.onclick=fn;return b}
 function tab(m){document.body.classList.toggle("showmap",m);tMap.classList.toggle("on",m);tList.classList.toggle("on",!m);map.invalidateSize()}
 function render(fit){
  const shown=[...SPOTS,...mine].filter(s=>filter==="all"||s.type===filter);
  layer.clearLayers();list.replaceChildren();
  list.append(button("+ Add overnight stop where I am",add));
+ if(filter==="all"||filter==="stay"){
+  const box=el("div",null,"card");box.style.setProperty("--c",TYPES.stay[1]);
+  const r=el("div",null,"row");r.append(link("searchforsites","https://www.searchforsites.co.uk/"),link("France Passion","https://www.france-passion.com/en/"));
+  box.append(el("h2","Find more overnight stops"),el("p","Use your searchforsites account, or your France Passion membership for vineyard and farm hosts."),r);list.append(box);
+ }
  if(!shown.length)list.append(el("p","No stops saved here yet."));
  for(const s of shown){
   const colour=TYPES[s.type][1],isDone=done.includes(s.name);
   const m=L.circleMarker([s.lat,s.lng],{radius:9,color:"#fff",weight:2,fillColor:colour,fillOpacity:1}).addTo(layer);
-  const pop=el("div");pop.append(el("b",s.name),el("p",s.note),directions(s));m.bindPopup(pop);
+  const pop=el("div");pop.append(el("b",s.name),el("p",s.note),directions(s));if(s.url)pop.append(" ",link("Website",s.url));m.bindPopup(pop);
   const card=el("div",null,"card"+(isDone?" done":""));card.style.setProperty("--c",colour);
   const row=el("div",null,"row");
-  row.append(button("Show on map",()=>{tab(true);map.setView([s.lat,s.lng],13);m.openPopup()}),directions(s),
+  row.append(button("Show on map",()=>{tab(true);map.setView([s.lat,s.lng],13);m.openPopup()}),directions(s),...(s.url?[link("Website",s.url)]:[]),
    button(isDone?"✓ Visited":"Mark visited",()=>{done=isDone?done.filter(n=>n!==s.name):[...done,s.name];save("wtDone",done);render()}));
   if(mine.includes(s))row.append(button("Delete",()=>{if(confirm("Delete this stop?")){mine=mine.filter(x=>x!==s);save("wtMine",mine);render()}}));
-  card.append(el("small",`${s.area} · ${TYPES[s.type][0]}`),el("h2",s.name),el("p",s.note),row);
+  card.append(el("small",`${s.area} · ${TYPES[s.type][0]}`),el("h2",s.name),el("p",s.note),...(s.info?[el("p",s.info)]:[]),row);
   list.append(card);
  }
  if(fit&&shown.length)map.fitBounds(shown.map(s=>[s.lat,s.lng]),{padding:[30,30],maxZoom:12});
