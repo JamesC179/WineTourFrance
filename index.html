@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Wine Tour France</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#6b1f3a">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#faf6f0;color:#2b2226;height:100vh;height:100dvh;display:flex;flex-direction:column}
+header{background:#6b1f3a;color:#fff;padding:10px 14px}
+h1{font-size:1.15rem;margin:0}header p{margin:2px 0 0;font-size:.8rem;opacity:.85}
+nav{display:flex;gap:6px;padding:8px;overflow-x:auto;flex:none}
+button,.btn{font:inherit;font-size:.85rem;border:1px solid #6b1f3a;background:#fff;color:#6b1f3a;border-radius:20px;padding:6px 12px;white-space:nowrap;text-decoration:none;cursor:pointer}
+button.on{background:#6b1f3a;color:#fff}
+main{flex:1;display:flex;min-height:0}
+#map{flex:1}
+#list{width:380px;overflow-y:auto;padding:8px}
+.card{background:#fff;border:1px solid #e6dcd3;border-left:6px solid var(--c);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.card h2{font-size:.95rem;margin:0}.card p{margin:4px 0 8px;font-size:.85rem}
+.card small{color:#75666c}.card.done{opacity:.55}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+#tabs{display:none}
+@media(max-width:760px){
+ #tabs{display:flex;border-top:1px solid #e6dcd3;padding:8px 8px calc(8px + env(safe-area-inset-bottom));gap:8px}
+ #tabs button{flex:1}
+ #list{width:100%}
+ body.showmap #list{display:none}
+ body:not(.showmap) #map{display:none}
+}
+</style>
+</head>
+<body class="showmap">
+<header><h1>Wine Tour France</h1><p>Champagne &amp; the Loire by campervan</p></header>
+<nav id="filters"></nav>
+<main><div id="map"></div><div id="list"></div></main>
+<div id="tabs"><button id="tMap" class="on">Map</button><button id="tList">List</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="spots.js"></script>
+<script>
+const TYPES={all:["All","#6b1f3a"],champagne:["Champagne houses","#b8860b"],vineyard:["Vineyards","#7b2d5b"],sight:["Sights","#2f6690"],stay:["Overnight","#3a7d44"]};
+function load(k){try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){return[]}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+let mine=load("wtMine"),done=load("wtDone"),filter="all";
+const map=L.map("map");
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap contributors"}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+function directions(s){const a=el("a","Directions","btn");a.href=`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}`;a.target="_blank";a.rel="noopener";return a}
+function button(text,fn){const b=el("button",text);b.onclick=fn;return b}
+function tab(m){document.body.classList.toggle("showmap",m);tMap.classList.toggle("on",m);tList.classList.toggle("on",!m);map.invalidateSize()}
+function render(fit){
+ const shown=[...SPOTS,...mine].filter(s=>filter==="all"||s.type===filter);
+ layer.clearLayers();list.replaceChildren();
+ list.append(button("+ Add overnight stop where I am",add));
+ if(!shown.length)list.append(el("p","No stops saved here yet."));
+ for(const s of shown){
+  const colour=TYPES[s.type][1],isDone=done.includes(s.name);
+  const m=L.circleMarker([s.lat,s.lng],{radius:9,color:"#fff",weight:2,fillColor:colour,fillOpacity:1}).addTo(layer);
+  const pop=el("div");pop.append(el("b",s.name),el("p",s.note),directions(s));m.bindPopup(pop);
+  const card=el("div",null,"card"+(isDone?" done":""));card.style.setProperty("--c",colour);
+  const row=el("div",null,"row");
+  row.append(button("Show on map",()=>{tab(true);map.setView([s.lat,s.lng],13);m.openPopup()}),directions(s),
+   button(isDone?"✓ Visited":"Mark visited",()=>{done=isDone?done.filter(n=>n!==s.name):[...done,s.name];save("wtDone",done);render()}));
+  if(mine.includes(s))row.append(button("Delete",()=>{if(confirm("Delete this stop?")){mine=mine.filter(x=>x!==s);save("wtMine",mine);render()}}));
+  card.append(el("small",`${s.area} · ${TYPES[s.type][0]}`),el("h2",s.name),el("p",s.note),row);
+  list.append(card);
+ }
+ if(fit&&shown.length)map.fitBounds(shown.map(s=>[s.lat,s.lng]),{padding:[30,30],maxZoom:12});
+}
+function add(){
+ if(!navigator.geolocation)return alert("Location is not available on this device.");
+ navigator.geolocation.getCurrentPosition(p=>{
+  const name=(prompt("Name of this stop?")||"").trim();if(!name)return;
+  mine.push({name,type:"stay",area:"My stops",lat:p.coords.latitude,lng:p.coords.longitude,note:prompt("Any notes?")||""});
+  if(!save("wtMine",mine))alert("This browser could not save the stop.");
+  render();
+ },()=>alert("Could not get your location. Check location permission."));
+}
+for(const [k,[label]] of Object.entries(TYPES)){
+ const b=button(label,()=>{filter=k;[...filters.children].forEach(c=>c.classList.toggle("on",c===b));render(true)});
+ if(k==="all")b.className="on";filters.append(b);
+}
+tMap.onclick=()=>tab(true);tList.onclick=()=>tab(false);
+render(true);
+</script>
+</body>
+</html>
